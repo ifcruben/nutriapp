@@ -1,0 +1,49 @@
+name: Build iOS App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Generar proyecto Xcode con XcodeGen
+        run: |
+          export BUNDLE_ID="com.ruben.nutriapp"
+          brew install xcodegen
+          SPEC_PATH=$(find . -maxdepth 4 -name "project.yml" | head -n 1)
+          echo "Usando spec: $SPEC_PATH"
+          xcodegen generate --spec "$SPEC_PATH"
+          find . -maxdepth 4 -name "*.xcodeproj"
+
+      - name: Compilar NutriApp
+        run: |
+          XCODEPROJ=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
+          echo "Usando proyecto: $XCODEPROJ"
+          xcodebuild \
+            -project "$XCODEPROJ" \
+            -scheme NutriApp \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            clean build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Empaquetar IPA para descargar
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -name "*.app" | head -n 1)
+          echo "Empaquetando app: $APP_PATH"
+          cp -r "$APP_PATH" Payload/
+          zip -r NutriApp-unsigned.ipa Payload
+
+      - name: Subir archivo IPA a GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: NutriApp-IPA
+          path: NutriApp-unsigned.ipa
